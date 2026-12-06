@@ -1,0 +1,73 @@
+﻿
+sources:
+  # ============================================================
+  # ACTIVE SOURCES
+  # ============================================================
+
+  - slug: oilprice
+    name: OilPrice
+    feed_url: "https://oilprice.com/rss/main"
+    active: true
+
+  - slug: eia
+    name: U.S. Energy Information Administration - Today in Energy
+    feed_url: "https://www.eia.gov/rss/todayinenergy.xml"
+    active: true
+
+  - slug: european_commission_energy
+    name: European Commission - Energy
+    feed_url: "https://energy.ec.europa.eu/node/2/rss_en"
+    active: true
+
+  - slug: us_department_of_energy
+    name: U.S. Department of Energy
+    feed_url: "https://www.energy.gov/rss/energygov/2193718"
+    active: true
+
+  # ============================================================
+  # CANDIDATE SOURCES - TEST BEFORE ACTIVATION
+  # ============================================================
+
+  - slug: sp_global_crude
+    name: S&P Global Energy - Crude Oil
+    feed_url: "https://www.spglobal.com/content/spglobal/energy/us/en/rss/oil-crude.xml"
+    active: false
+
+  - slug: sp_global_natural_gas
+    name: S&P Global Energy - Natural Gas
+    feed_url: "https://www.spglobal.com/content/spglobal/energy/us/en/rss/natural-gas.xml"
+    active: false
+
+  - slug: sp_global_electricity
+    name: S&P Global Energy - Electric Power
+    feed_url: "https://www.spglobal.com/content/spglobal/energy/us/en/rss/electric-power.xml"
+    active: false
+
+  - slug: rigzone
+    name: Rigzone
+    feed_url: "https://www.rigzone.com/news/rss/rigzone_latest.aspx"
+    active: false
+
+  - slug: utility_dive
+    name: Utility Dive
+    feed_url: "https://www.utilitydive.com/?feed=rss&page=1"
+    active: false
+
+  # ============================================================
+  # DISABLED SOURCES
+  # ============================================================
+
+  - slug: mining_com
+    name: MINING.COM
+    feed_url: "https://www.mining.com/feed/"
+    active: false
+
+  - slug: entsoe
+    name: ENTSO-E
+    feed_url: "https://transparency.entsoe.eu/news/rss"
+    active: false
+
+  - slug: sp_global
+    name: S&P Global Energy - Legacy Feed
+    feed_url: "https://www.spglobal.com/content/spglobal/energy/us/en/rss/oil.xml"
+    active: false

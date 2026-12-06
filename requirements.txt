@@ -1,0 +1,12 @@
+
+feedparser
+httpx
+beautifulsoup4
+sqlalchemy
+psycopg[binary]
+pydantic
+pydantic-settings
+apscheduler
+pandas
+python-dotenv
+pyyaml

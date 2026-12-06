@@ -1,0 +1,29 @@
+﻿# Environment variables and secrets
+.env
+
+# Virtual environment
+Include/
+Lib/
+Scripts/
+pyvenv.cfg
+.venv/
+
+# Backup
+commodity_backup/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local data and exports
+data/exports/
+data/raw/
+data/processed/
+*.log
+
+# Editor settings
+.vscode/
+
+# Copie di sicurezza locali
+backup_*/
