@@ -4,7 +4,7 @@ One call per article returns: main commodity (plus any others affected),
 expected price direction, intensity, event type, countries, certainty, a
 short reason and a one-sentence summary in Italian.
 
-The definitions match docs/linee_guida_etichette.md: the model and the
+The definitions match docs/labelling_guidelines.md: the model and the
 person verifying by hand must judge with the same rules, otherwise the
 comparison measures nothing.
 """
@@ -118,9 +118,10 @@ Fields:
   ELECTRICITY: power prices, grids, transmission, generation mix, grid storage.
   COAL: coal mining, trade, coal-fired generation.
   NUCLEAR: fission, fusion, uranium. Nuclear is not renewable.
-  RENEWABLES: wind, solar, hydropower, geothermal.
+  RENEWABLES: wind, solar, hydropower, geothermal, tidal and wave power.
   NOT_RELEVANT: not about an energy commodity market (events, institutional visits, housing,
-  generic policy statements, statistics methodology).
+  generic policy statements, statistics methodology, battery manufacturing, lithium and other
+  critical minerals). Batteries used for grid storage are ELECTRICITY.
 - other_commodities: other commodities whose markets are also affected. Can be empty.
 - direction: expected effect on the price of the main commodity in the next days or weeks,
   as a market participant would read the news on the day it is published.

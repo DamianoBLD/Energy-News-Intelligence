@@ -31,6 +31,7 @@ def test_real_commodity_articles_pass():
         "Emergency order keeps critical generation available to power Americans",
     )
     assert is_energy_article("Asian LNG prices climb on cold snap")
+    assert is_energy_article("Can an Underwater Kite Finally Make Tidal Energy Viable?")
 
 
 def test_plurals_case_and_line_breaks():

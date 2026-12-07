@@ -34,6 +34,7 @@ COMMODITY_KEYWORDS = {
         "photovoltaic",
         "hydropower",
         "geothermal",
+        "tidal",
     ],
 }
 
