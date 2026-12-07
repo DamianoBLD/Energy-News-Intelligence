@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from database.connection import SessionLocal
 from database.models import Article, Source
+from ingestion.filters import is_energy_article
 
 
 ROME_TZ = ZoneInfo("Europe/Rome")
@@ -25,33 +26,10 @@ HEADERS = {
     "User-Agent": "CommodityMarketIntelligence/0.1 (RSS reader)"
 }
 
-LOOKBACK_DAYS = 30
-
-ENERGY_KEYWORDS = [
-    "oil",
-    "crude",
-    "petroleum",
-    "brent",
-    "wti",
-    "natural gas",
-    "lng",
-    "liquefied natural gas",
-    "electricity",
-    "power generation",
-    "coal",
-    "refinery",
-    "refineries",
-    "gasoline",
-    "diesel",
-    "fuel oil",
-    "opec",
-    "pipeline",
-    "energy",
-    "nuclear",
-    "renewable energy",
-    "wind power",
-    "solar power",
-]
+# Feeds only expose their most recent items: this window drops older items a feed
+# still carries, it cannot recover items the feed no longer contains. Run the
+# collector at least weekly (OilPrice every few hours: its feed covers about half a day).
+LOOKBACK_DAYS = 7
 
 TRACKING_PARAMETERS = {
     "fbclid",
@@ -124,17 +102,6 @@ def get_published_datetime(entry):
     return datetime.fromtimestamp(
         timestamp,
         tz=timezone.utc,
-    )
-
-
-def is_energy_article(title, summary):
-    """Check whether an article concerns energy markets."""
-
-    text = f"{title} {summary or ''}".lower()
-
-    return any(
-        keyword in text
-        for keyword in ENERGY_KEYWORDS
     )
 
 

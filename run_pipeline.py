@@ -4,8 +4,8 @@ import time
 
 from database.init_db import init_db
 from ingestion.rss_collector import collect_news
-from processing.classify_articles import classify_articles
-from processing.export_classifications import export_classifications
+from processing.annotate_articles import annotate_articles
+from processing.export_annotations import export_annotations
 
 
 def run_stage(name, function):
@@ -37,8 +37,8 @@ def run_pipeline():
     try:
         run_stage("DATABASE INITIALIZATION", init_db)
         run_stage("RSS INGESTION", collect_news)
-        run_stage("ARTICLE CLASSIFICATION", classify_articles)
-        run_stage("CSV EXPORT", export_classifications)
+        run_stage("ARTICLE ANNOTATION (SCHEMA V2)", annotate_articles)
+        run_stage("CSV EXPORT", export_annotations)
 
     except KeyboardInterrupt:
         print("\n\nPIPELINE INTERRUPTED BY USER.")
