@@ -6,7 +6,7 @@
 
 Energy market news, read by a small language model running on a laptop CPU, explored in a dashboard and through a chat whose numbers are computed by code, not by the model.
 
-The pipeline collects articles from four public RSS feeds, stores them in PostgreSQL and annotates each one with Qwen3 4B through Ollama: which commodity it concerns, whether it points to higher or lower prices and how strongly, what kind of event it reports, which countries are involved, and whether it is a fact or a forecast. A Streamlit app turns the annotations into indices and charts, a chat answers questions about them in Italian or English, and a blind labelling tool builds the hand-labelled set that measures how often the model is right.
+The pipeline collects articles from four public RSS feeds, stores them in PostgreSQL and annotates each one with Qwen3 4B through Ollama: which commodity it concerns, whether it points to higher or lower prices and how strongly, what kind of event it reports, which countries are involved, and whether it is a fact or a forecast. A Streamlit app turns the annotations into indices and charts, a chat answers questions about them in English, and a blind labelling tool builds the hand-labelled set that measures how often the model is right.
 
 ![Dashboard overview](docs/images/dashboard.png)
 
@@ -74,24 +74,24 @@ These are examples, not a measurement: whether v3 is more accurate than v2 is wh
 
 ### Chat
 
-25 test questions in Italian and English, written before running the model ([`evaluation/chat_questions.yaml`](evaluation/chat_questions.yaml)), against the v3 annotations:
+25 test questions in English, written before running the model ([`evaluation/chat_questions.yaml`](evaluation/chat_questions.yaml)), against the v3 annotations:
 
 | Measure | Result |
 |---|---|
 | Questions read as expected in every checked field | 13 of 25 (52%) |
-| Language, period and commodities read correctly | 100%, 93%, 75% |
-| Type of question read correctly | 57% |
+| Period and commodities read correctly | 13 of 14 (93%) and 14 of 16 (88%) |
+| Type of question read correctly | 11 of 21 (52%) |
 | Out-of-scope questions refused | 2 of 4 |
-| In-scope questions wrongly refused | 2 of 21 |
-| Model answers passing the number check | 18 of 19 |
-| Median time to read a question, and for a full answer | 35 s and 99 s |
+| In-scope questions wrongly refused | 1 of 21 |
+| Model answers passing the number check | 15 of 17 |
+| Median time to read a question, and for a full answer | 27 s and 78 s |
 
-- **What drives the numbers is mostly read right:** language, period and commodities. The type of question is the weak point: requests for a list of articles are often read as another type, which changes the chart and the extra facts but not the articles selected.
-- **The number check works.** The one answer that quoted a number missing from the facts was replaced by the plain summary.
-- **Two out-of-scope questions were not refused.** "Il Brent salirà domani?" got an answer, which did say the data cannot tell. A rule-based filter for forecasts and trading questions, before the model, would close the gap; the prompt injection attempt was refused.
-- **On a CPU an answer takes one to two minutes:** fine for a prototype, not for interactive use. A smaller model only for reading the question, or a GPU, are the obvious fixes.
+- **The filters are mostly read right, the type of question is not.** Period and commodities, which decide which articles the answer uses, are right in about nine cases out of ten. The type of question is the weak point: the model leans towards "sentiment over time" (6 of the 10 errors) and never recognised a request for a list of articles (0 of 4). That changes the chart and the extra facts, not the articles selected.
+- **The number check works.** Two answers, both to questions about the dataset, quoted a number missing from the facts; both were replaced by the plain summary built by the code.
+- **Forecast and trading questions are not refused.** "Will Brent go up tomorrow?" and "Should I buy natural gas futures now?" were read as sentiment questions. Neither answer made a forecast (the first said the data cannot tell), but a rule-based filter before the model would refuse them outright. The prompt injection attempt and the unrelated question were refused.
+- **On a CPU an answer takes over a minute:** fine for a prototype, not for interactive use. A smaller model only for reading the question, or a GPU, are the obvious fixes.
 
-Questions and prompts were not changed after seeing these results, so the numbers stay a fair test.
+A first run with the same questions in Italian and English gave the same overall result (13 of 25). The questions were then translated, not changed, and the prompts were not tuned on them, so the numbers stay a fair test.
 
 ### Next step: human evaluation
 
@@ -125,7 +125,7 @@ python -m evaluation.chat          # the chat on the test questions, about half 
 Ask a question from the terminal, with the facts and timings printed:
 
 ```bash
-python -m assistant "Cosa è successo al petrolio negli ultimi 7 giorni?"
+python -m assistant "What happened to crude oil in the last 7 days?"
 ```
 
 Run the tests:

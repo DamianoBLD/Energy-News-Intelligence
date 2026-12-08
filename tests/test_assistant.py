@@ -12,7 +12,6 @@ TODAY = date(2026, 12, 7)
 
 def intent(**fields):
     values = {
-        "language": "it",
         "topic": "SUMMARY",
         "commodities": [],
         "period": "ALL",
@@ -82,7 +81,7 @@ def test_unreadable_answer_falls_back_to_a_summary():
     fake = FakeOllama(intent_content='{"topic": "SOMETHING_ELSE"}')
     result, understood = llm.read_question("Which news today?", TODAY, client=fake.client())
     assert not understood
-    assert result.topic == "SUMMARY" and result.language == "en"
+    assert result.topic == "SUMMARY" and result.period == "ALL"
 
 
 def test_clear_errors_when_ollama_is_down_or_the_model_is_missing():
@@ -105,7 +104,7 @@ def test_streaming_error_is_reported():
 
     client = httpx.Client(transport=httpx.MockTransport(failing))
     with pytest.raises(llm.OllamaUnavailable, match="out of memory"):
-        list(llm.stream_answer("Q", "facts", "it", client=client))
+        list(llm.stream_answer("Q", "facts", client=client))
 
 
 # Facts -------------------------------------------------------------------
@@ -174,12 +173,13 @@ def test_number_check():
 def test_answer_with_numbers_from_the_facts_is_kept(annotations):
     fake = FakeOllama(
         {"topic": "COMPARE_COMMODITIES", "period": "LAST_7_DAYS"},
-        answer="Nella settimana 4 articoli, sentiment netto -0.50: il gas pesa di più [1].",
+        answer="This week 4 articles, net sentiment -0.50: gas weighs most [1].",
     )
     reply = core.ask("Come va la settimana?", annotations, TODAY, client=fake.client())
 
     assert reply.generated and not reply.replaced
-    assert reply.text.startswith("Nella settimana 4 articoli")
+    assert reply.text.startswith("This week 4 articles")
+    assert "Write in English" in fake.requests[1]["messages"][0]["content"]
     answer_request = fake.requests[1]
     assert answer_request["stream"] is True
     assert "Net sentiment: -0.50" in answer_request["messages"][0]["content"]
@@ -188,22 +188,22 @@ def test_answer_with_numbers_from_the_facts_is_kept(annotations):
 def test_answer_with_an_invented_number_is_replaced(annotations):
     fake = FakeOllama(
         {"topic": "SUMMARY", "period": "LAST_7_DAYS"},
-        answer="Il sentiment è salito del 15% rispetto alla settimana prima.",
+        answer="Sentiment rose by 15% from the week before.",
     )
     reply = core.ask("Com'è andata?", annotations, TODAY, client=fake.client())
 
     assert reply.replaced and not reply.generated
     assert reply.unsupported == ["15%"]
-    assert reply.text.startswith("Tutte le commodity dal 1 dic 2026 al 7 dic 2026: 4 articoli")
+    assert reply.text.startswith("All commodities from 1 Dec 2026 to 7 Dec 2026: 4 articles")
 
 
 def test_out_of_scope_and_empty_results_do_not_call_the_model_twice(annotations):
     fake = FakeOllama({"topic": "OUT_OF_SCOPE"})
     reply = core.ask("Domani il Brent sale?", annotations, TODAY, client=fake.client())
-    assert "Non faccio previsioni di prezzo" in reply.text
+    assert "I do not forecast prices" in reply.text
     assert len(fake.requests) == 1
 
-    fake = FakeOllama({"period": "TODAY", "commodities": ["NUCLEAR"], "language": "en"})
+    fake = FakeOllama({"period": "TODAY", "commodities": ["NUCLEAR"]})
     reply = core.ask("Nuclear news today?", annotations, TODAY, client=fake.client())
     assert reply.text.startswith("No article matches this request")
     assert len(fake.requests) == 1

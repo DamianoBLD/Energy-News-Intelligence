@@ -95,13 +95,13 @@ def test_chat_answers_with_sources_and_checked_numbers(monkeypatch, annotations)
         body = json.loads(request.content)
         if "format" in body:
             content = json.dumps({
-                "language": "it", "topic": "COMPARE_COMMODITIES", "commodities": [],
+                "topic": "COMPARE_COMMODITIES", "commodities": [],
                 "period": "ALL", "direction": "ANY", "event_types": [], "keywords": [],
             })
             return httpx.Response(200, json={"message": {"content": content}})
         lines = [
-            {"message": {"content": "In archivio 6 articoli, "}, "done": False},
-            {"message": {"content": "con un prestito da $2.8B [1]."}, "done": False},
+            {"message": {"content": "The archive has 6 articles, "}, "done": False},
+            {"message": {"content": "including a $2.8B loan [1]."}, "done": False},
             {"done": True},
         ]
         return httpx.Response(200, content="\n".join(json.dumps(line) for line in lines).encode())
@@ -112,18 +112,18 @@ def test_chat_answers_with_sources_and_checked_numbers(monkeypatch, annotations)
     monkeypatch.setattr(llm, "make_client", lambda: httpx.Client(transport=httpx.MockTransport(fake_ollama)))
 
     app = AppTest.from_file(APP, default_timeout=60).run()
-    app.chat_input(key="chat_input").set_value("Quali commodity sono più rialziste?").run()
+    app.chat_input(key="chat_input").set_value("Which commodities look most bullish?").run()
 
     assert not app.exception
     texts = [m.value for m in app.markdown]
     # 2.8 is not in the facts: the model's text is replaced by the plain summary.
-    assert any(t.startswith("Tutte le commodity in tutto l'archivio: 6 articoli") for t in texts)
+    assert any(t.startswith("All commodities across the whole archive: 6 articles") for t in texts)
     assert any("numbers that are not in the data (2.8)" in w.value for w in app.warning)
     assert any(e.label.startswith("Sources (") for e in app.expander)
 
     # The exchange stays on screen after the next rerun.
     app.run()
-    assert any(t.startswith("Tutte le commodity in tutto l'archivio") for t in [m.value for m in app.markdown])
+    assert any(t.startswith("All commodities across the whole archive") for t in [m.value for m in app.markdown])
 
 
 def test_label_tab_saves_a_blind_label(monkeypatch, annotations, no_real_database):

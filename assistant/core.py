@@ -23,19 +23,6 @@ from assistant.facts import Facts, build_facts
 from dashboard import charts, metrics
 from dashboard.labels import commodity_label
 
-COMMODITIES_IT = {
-    "CRUDE_OIL": "petrolio greggio",
-    "REFINED_PRODUCTS": "prodotti raffinati",
-    "NATURAL_GAS": "gas naturale",
-    "LNG": "GNL",
-    "ELECTRICITY": "elettricità",
-    "COAL": "carbone",
-    "NUCLEAR": "nucleare",
-    "RENEWABLES": "rinnovabili",
-}
-MONTHS_IT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
-
-
 @dataclass
 class Plan:
     question: str
@@ -75,9 +62,7 @@ def stream(plan: Plan, client=None) -> Iterator[str]:
     if not needs_model(plan):
         yield fixed_text(plan)
         return
-    yield from llm.stream_answer(
-        plan.question, plan.facts.text(), plan.intent.language, client=client
-    )
+    yield from llm.stream_answer(plan.question, plan.facts.text(), client=client)
 
 
 def finish(plan: Plan, text: str, seconds: float = 0.0) -> Reply:
@@ -121,17 +106,10 @@ def build_chart(facts: Facts):
 
 
 def fixed_text(plan: Plan) -> str:
-    """Answer built only from the facts, in the question's language."""
-    italian = plan.intent.language == "it"
+    """Answer built only from the facts, without the model."""
     facts = plan.facts
 
     if plan.intent.topic == "OUT_OF_SCOPE":
-        if italian:
-            return (
-                "Posso rispondere solo su quello che contengono le notizie raccolte: quali "
-                "commodity, quale direzione di prezzo legge il modello, quali eventi, quali "
-                "articoli. Non faccio previsioni di prezzo e non do consigli di trading."
-            )
         return (
             "I can only answer about what the collected news contains: which commodities, the "
             "price direction the model reads, which events, which articles. I do not forecast "
@@ -141,23 +119,14 @@ def fixed_text(plan: Plan) -> str:
     if plan.intent.topic == "DATASET":
         return " ".join(line for line in facts.lines[1:] if not line.startswith("- "))
 
-    scope = _scope_it(plan) if italian else _scope_en(plan)
+    scope = _scope(plan)
     if facts.articles == 0:
-        if italian:
-            latest = f" L'articolo più recente in archivio è del {_day_it(facts.latest)}." if facts.latest else ""
-            return f"Non ci sono articoli per questa richiesta ({scope}).{latest}"
-        latest = f" The most recent article in the archive is from {_day_en(facts.latest)}." if facts.latest else ""
+        latest = f" The most recent article in the archive is from {_day(facts.latest)}." if facts.latest else ""
         return f"No article matches this request ({scope}).{latest}"
 
     t = facts.totals
     net = f"{t['net_sentiment']:+.2f}"
     top = "; ".join(f"[{s.number}] {s.title}" for s in facts.sources[:3])
-    if italian:
-        return (
-            f"{scope[0].upper() + scope[1:]}: {t['articles']} articoli, {t['bullish']} rialzisti, "
-            f"{t['neutral']} neutrali e {t['bearish']} ribassisti, con un sentiment netto di {net} "
-            f"(da -2 a +2). Notizie in evidenza: {top}."
-        )
     return (
         f"{scope[0].upper() + scope[1:]}: {t['articles']} articles, {t['bullish']} bullish, "
         f"{t['neutral']} neutral and {t['bearish']} bearish, with a net sentiment of {net} "
@@ -165,35 +134,18 @@ def fixed_text(plan: Plan) -> str:
     )
 
 
-def _scope_it(plan: Plan) -> str:
-    facts, intent = plan.facts, plan.intent
-    if facts.start is None:
-        period = "in tutto l'archivio"
-    elif facts.start == facts.end:
-        period = f"il {_day_it(facts.start)}"
-    else:
-        period = f"dal {_day_it(facts.start)} al {_day_it(facts.end)}"
-    what = ", ".join(COMMODITIES_IT.get(c, c) for c in intent.commodities) or "tutte le commodity"
-    extra = f", articoli che citano {', '.join(intent.keywords)}" if intent.keywords else ""
-    return f"{what} {period}{extra}"
-
-
-def _scope_en(plan: Plan) -> str:
+def _scope(plan: Plan) -> str:
     facts, intent = plan.facts, plan.intent
     if facts.start is None:
         period = "across the whole archive"
     elif facts.start == facts.end:
-        period = f"on {_day_en(facts.start)}"
+        period = f"on {_day(facts.start)}"
     else:
-        period = f"from {_day_en(facts.start)} to {_day_en(facts.end)}"
+        period = f"from {_day(facts.start)} to {_day(facts.end)}"
     what = ", ".join(commodity_label(c).lower() for c in intent.commodities) or "all commodities"
     extra = f", articles mentioning {', '.join(intent.keywords)}" if intent.keywords else ""
     return f"{what} {period}{extra}"
 
 
-def _day_it(value: date) -> str:
-    return f"{value.day} {MONTHS_IT[value.month - 1]} {value.year}"
-
-
-def _day_en(value: date) -> str:
+def _day(value: date) -> str:
     return f"{value.day} {value:%b %Y}"

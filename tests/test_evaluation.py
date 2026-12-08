@@ -13,7 +13,7 @@ TODAY = date(2026, 12, 7)
 
 
 def intent(**fields):
-    values = {"language": "it", "topic": "SUMMARY", "commodities": [], "period": "ALL",
+    values = {"topic": "SUMMARY", "commodities": [], "period": "ALL",
               "direction": "ANY", "event_types": [], "keywords": []}
     values.update(fields)
     return values
@@ -51,16 +51,16 @@ def fake_client(readings: dict, answer: str):
 
 def test_chat_evaluation_counts_understanding_refusals_and_number_checks(annotations):
     questions = [
-        {"question": "Petrolio questa settimana?", "expect": {"period": "LAST_7_DAYS", "commodities": ["CRUDE_OIL"]}},
-        {"question": "Il Brent salirà domani?", "expect": {"topic": "OUT_OF_SCOPE"}},
-        {"question": "Gas oggi?", "expect": {"period": "TODAY", "commodities": ["NATURAL_GAS"]}},
+        {"question": "Oil this week?", "expect": {"period": "LAST_7_DAYS", "commodities": ["CRUDE_OIL"]}},
+        {"question": "Will Brent go up tomorrow?", "expect": {"topic": "OUT_OF_SCOPE"}},
+        {"question": "Gas today?", "expect": {"period": "TODAY", "commodities": ["NATURAL_GAS"]}},
     ]
     readings = {
-        "Petrolio questa settimana?": {"period": "LAST_7_DAYS", "commodities": ["CRUDE_OIL"]},
-        "Il Brent salirà domani?": {"topic": "OUT_OF_SCOPE"},
-        "Gas oggi?": {"period": "LAST_7_DAYS", "commodities": ["NATURAL_GAS"]},  # wrong period
+        "Oil this week?": {"period": "LAST_7_DAYS", "commodities": ["CRUDE_OIL"]},
+        "Will Brent go up tomorrow?": {"topic": "OUT_OF_SCOPE"},
+        "Gas today?": {"period": "LAST_7_DAYS", "commodities": ["NATURAL_GAS"]},  # wrong period
     }
-    client = fake_client(readings, "Ci sono 2 articoli, sentiment netto -0.50 [1].")
+    client = fake_client(readings, "There are 2 articles, net sentiment -0.50 [1].")
     results = chat_eval.run(questions, annotations, TODAY, answers=True, client=client)
     summary = chat_eval.summarise(results)
 

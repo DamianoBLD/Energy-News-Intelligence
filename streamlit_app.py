@@ -296,8 +296,6 @@ with articles_tab:
                         f"Mechanism: {article['effect'].replace('_', ' ').lower()}, "
                         f"{article['horizon'].replace('_', ' ').lower()}"
                     )
-                if article["summary_it"]:
-                    st.caption(f"Riassunto: {article['summary_it']}")
 
     st.download_button(
         "Download these articles (CSV)",

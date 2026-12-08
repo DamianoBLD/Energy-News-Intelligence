@@ -16,9 +16,9 @@ from assistant import core, llm
 from dashboard.labels import commodity_label, direction_label, event_label
 
 EXAMPLES = [
-    "Cosa è successo al petrolio negli ultimi 7 giorni?",
-    "Quali commodity sono più ribassiste questa settimana?",
-    "Quali notizie parlano di Hormuz?",
+    "What happened to crude oil in the last 7 days?",
+    "Which commodities look most bearish this week?",
+    "Which news mention Hormuz?",
     "Which kinds of events dominate this month?",
 ]
 
@@ -45,7 +45,7 @@ def render(frame, run_key: str) -> None:
     history = st.session_state.setdefault(f"chat::{run_key}", [])
 
     st.caption(
-        f"Ask in Italian or English. {llm.CHAT_MODEL} on Ollama reads the question, the code "
+        f"Ask a question in English. {llm.CHAT_MODEL} on Ollama reads the question, the code "
         "selects the articles and computes every number, then the model writes the answer. An "
         "answer quoting a number that is not in the data is replaced by a plain summary. "
         "The filters above do not apply here. On a CPU an answer can take a minute."

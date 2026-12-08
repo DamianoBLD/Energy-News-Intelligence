@@ -24,7 +24,7 @@ from assistant import core, llm
 from evaluation import RESULTS_DIR
 
 QUESTIONS_FILE = Path(__file__).with_name("chat_questions.yaml")
-FIELDS = ["language", "topic", "period", "commodities", "direction", "event_types", "keywords"]
+FIELDS = ["topic", "period", "commodities", "direction", "event_types", "keywords"]
 
 
 def load_questions(path=QUESTIONS_FILE) -> list[dict]:

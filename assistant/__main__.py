@@ -1,6 +1,6 @@
 """Ask a question from the terminal, to try the chat without Streamlit:
 
-    python -m assistant "Cosa è successo al petrolio questa settimana?"
+    python -m assistant "What happened to oil prices this week?"
 
 Prints how the model read the question, the facts it was given and the
 checked answer, with timings.

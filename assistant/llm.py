@@ -13,7 +13,7 @@ from typing import Iterator, List, Literal, get_args
 
 import httpx
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, ValidationError, field_validator
 
 from processing.annotator import Commodity, EventType
 
@@ -53,7 +53,6 @@ _GENERIC_WORDS = {
 class Intent(BaseModel):
     """What the question asks for, in the codes used by the annotations."""
 
-    language: Literal["it", "en"] = Field(description="it if the question is in Italian, otherwise en")
     topic: Topic
     commodities: List[QueryCommodity]
     period: Period
@@ -84,10 +83,9 @@ class Intent(BaseModel):
         return kept[:3]
 
 
-def default_intent(question: str) -> Intent:
+def default_intent() -> Intent:
     """Used when the model's answer cannot be read: a general summary."""
     return Intent(
-        language=guess_language(question),
         topic="SUMMARY",
         commodities=[],
         period="ALL",
@@ -95,14 +93,6 @@ def default_intent(question: str) -> Intent:
         event_types=[],
         keywords=[],
     )
-
-
-def guess_language(text: str) -> str:
-    words = set(text.lower().replace("?", " ").replace("'", " ").split())
-    italian = {"il", "lo", "la", "le", "gli", "di", "del", "della", "che", "cosa", "come",
-               "quali", "quale", "quanti", "sono", "è", "notizie", "oggi", "ieri", "settimana"}
-    english = {"the", "what", "which", "how", "is", "are", "news", "today", "week", "about"}
-    return "en" if len(words & english) > len(words & italian) else "it"
 
 
 INTENT_PROMPT = """You turn a question about energy market news into search settings for a database.
@@ -113,7 +103,6 @@ direction a language model expects from it (bullish, bearish or neutral) and an 
 Today is {today}.
 
 Fields:
-- language: "it" if the question is written in Italian, otherwise "en".
 - topic:
   SUMMARY: what happened, the main news, a general overview.
   SENTIMENT_TREND: how the sentiment or the expected direction changed over time.
@@ -141,7 +130,7 @@ ANSWER_PROMPT = """You are the assistant of an energy news dashboard. Answer the
 the facts below.
 
 Rules:
-- Write in {language}, in 3 to 6 sentences of plain text, without headings or lists.
+- Write in English, in 3 to 6 sentences of plain text, without headings or lists.
 - Copy numbers exactly as they appear in the facts. Do not calculate, round or estimate.
 - Cite articles with their number in square brackets, for example [1].
 - Directions are a language model's reading of the headlines, not observed price moves: never
@@ -188,14 +177,13 @@ def intent_payload(question: str, today: date, previous_question: str | None = N
     }
 
 
-def answer_payload(question: str, facts_text: str, language: str) -> dict:
+def answer_payload(question: str, facts_text: str) -> dict:
     return {
         "model": CHAT_MODEL,
         "messages": [
             {
                 "role": "user",
                 "content": ANSWER_PROMPT.format(
-                    language="Italian" if language == "it" else "English",
                     facts=facts_text,
                     question=question.strip(),
                 ),
@@ -219,20 +207,20 @@ def read_question(
         content = response.json()["message"]["content"]
         return Intent.model_validate_json(content), True
     except (ValidationError, KeyError, ValueError):
-        return default_intent(question), False
+        return default_intent(), False
     finally:
         if own_client:
             client.close()
 
 
-def stream_answer(question: str, facts_text: str, language: str, client=None) -> Iterator[str]:
+def stream_answer(question: str, facts_text: str, client=None) -> Iterator[str]:
     """Yields the answer piece by piece, as Ollama writes it."""
     own_client = client is None
     client = client or make_client()
     try:
         try:
             with client.stream(
-                "POST", f"{OLLAMA_URL}/api/chat", json=answer_payload(question, facts_text, language)
+                "POST", f"{OLLAMA_URL}/api/chat", json=answer_payload(question, facts_text)
             ) as response:
                 if response.status_code >= 400:
                     response.read()
