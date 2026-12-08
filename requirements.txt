@@ -10,3 +10,4 @@ apscheduler
 pandas
 python-dotenv
 pyyaml
+streamlit>=1.68

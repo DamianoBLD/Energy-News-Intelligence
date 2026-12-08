@@ -1,0 +1,111 @@
+"""Runs streamlit_app.py headless with fake data: the page must render without errors."""
+
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("streamlit")
+
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+from dashboard import data
+
+
+APP = str(Path(__file__).resolve().parent.parent / "streamlit_app.py")
+
+
+@pytest.fixture(autouse=True)
+def clear_cache():
+    st.cache_data.clear()
+    yield
+    st.cache_data.clear()
+
+
+def test_page_renders_with_annotations(monkeypatch, annotations):
+    monkeypatch.setattr(
+        data, "load_annotations", lambda *args, **kwargs: data.LoadedData(annotations, "test data")
+    )
+    app = AppTest.from_file(APP, default_timeout=60).run()
+
+    assert not app.exception
+    shown = {metric.label: metric.value for metric in app.metric}
+    assert shown["Articles"] == "6"  # the not-relevant article is hidden by default
+    assert shown["Checked by hand"] == "3"
+    assert not app.error
+
+
+def test_including_not_relevant_updates_the_counts(monkeypatch, annotations):
+    monkeypatch.setattr(
+        data, "load_annotations", lambda *args, **kwargs: data.LoadedData(annotations, "test data")
+    )
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.toggle[0].set_value(True).run()
+
+    assert not app.exception
+    assert {m.label: m.value for m in app.metric}["Articles"] == "7"
+
+
+def test_page_explains_when_there_is_no_data(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise data.DataUnavailable("PostgreSQL is not reachable. Run `docker compose up -d`.")
+
+    monkeypatch.setattr(data, "load_annotations", unavailable)
+    app = AppTest.from_file(APP, default_timeout=60).run()
+
+    assert not app.exception
+    assert "docker compose up -d" in app.error[0].value
+
+
+def test_weekly_view_and_single_commodity_trend(monkeypatch, annotations):
+    monkeypatch.setattr(
+        data, "load_annotations", lambda *args, **kwargs: data.LoadedData(annotations, "test data")
+    )
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.button_group[0].set_value("week").run()
+    app.selectbox(key="trend_commodity").set_value("NATURAL_GAS").run()
+
+    assert not app.exception
+    assert not app.error
+
+
+def test_chat_answers_with_sources_and_checked_numbers(monkeypatch, annotations):
+    import json
+
+    import httpx
+
+    from assistant import llm
+
+    def fake_ollama(request):
+        body = json.loads(request.content)
+        if "format" in body:
+            content = json.dumps({
+                "language": "it", "topic": "COMPARE_COMMODITIES", "commodities": [],
+                "period": "ALL", "direction": "ANY", "event_types": [], "keywords": [],
+            })
+            return httpx.Response(200, json={"message": {"content": content}})
+        lines = [
+            {"message": {"content": "In archivio 6 articoli, "}, "done": False},
+            {"message": {"content": "con un prestito da $2.8B [1]."}, "done": False},
+            {"done": True},
+        ]
+        return httpx.Response(200, content="\n".join(json.dumps(line) for line in lines).encode())
+
+    monkeypatch.setattr(
+        data, "load_annotations", lambda *args, **kwargs: data.LoadedData(annotations, "test data")
+    )
+    monkeypatch.setattr(llm, "make_client", lambda: httpx.Client(transport=httpx.MockTransport(fake_ollama)))
+
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.chat_input(key="chat_input").set_value("Quali commodity sono più rialziste?").run()
+
+    assert not app.exception
+    texts = [m.value for m in app.markdown]
+    # 2.8 is not in the facts: the model's text is replaced by the plain summary.
+    assert any(t.startswith("Tutte le commodity in tutto l'archivio: 6 articoli") for t in texts)
+    assert any("numbers that are not in the data (2.8)" in w.value for w in app.warning)
+    assert any(e.label.startswith("Sources (") for e in app.expander)
+
+    # The exchange stays on screen after the next rerun.
+    app.run()
+    assert any(t.startswith("Tutte le commodity in tutto l'archivio") for t in [m.value for m in app.markdown])

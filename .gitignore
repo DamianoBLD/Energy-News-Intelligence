@@ -6,6 +6,8 @@ Include/
 Lib/
 Scripts/
 pyvenv.cfg
+etc/
+share/
 .venv/
 
 # Backup
