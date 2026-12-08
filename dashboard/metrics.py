@@ -240,3 +240,73 @@ def _country_set(value) -> frozenset:
 def _utc_naive(values: pd.Series) -> pd.Series:
     values = pd.to_datetime(values, utc=True)
     return values.dt.tz_convert("UTC").dt.tz_localize(None)
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
+    """95% Wilson score interval for a proportion: honest with small samples."""
+    if total == 0:
+        return (float("nan"), float("nan"))
+    p = successes / total
+    denominator = 1 + z**2 / total
+    centre = (p + z**2 / (2 * total)) / denominator
+    half = z * ((p * (1 - p) / total + z**2 / (4 * total**2)) ** 0.5) / denominator
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def macro_f1(true: pd.Series, predicted: pd.Series) -> float:
+    """Mean F1 over the classes that appear in either series."""
+    true = true.astype(str).reset_index(drop=True)
+    predicted = predicted.astype(str).reset_index(drop=True)
+    scores = []
+    for label in sorted(set(true) | set(predicted)):
+        tp = int(((true == label) & (predicted == label)).sum())
+        fp = int(((true != label) & (predicted == label)).sum())
+        fn = int(((true == label) & (predicted != label)).sum())
+        precision = tp / (tp + fp) if tp + fp else 0.0
+        recall = tp / (tp + fn) if tp + fn else 0.0
+        scores.append(2 * precision * recall / (precision + recall) if precision + recall else 0.0)
+    return float(sum(scores) / len(scores)) if scores else float("nan")
+
+
+def compare_runs(frame: pd.DataFrame, blind_only: bool = True) -> pd.DataFrame:
+    """One row per annotation run, measured on the same hand labels.
+
+    Accuracy for each field with a 95% Wilson interval for direction, and
+    macro-F1 for direction (the classes are unbalanced)."""
+    columns = [
+        "model_name", "schema_version", "articles",
+        "direction_accuracy", "direction_low", "direction_high", "direction_macro_f1",
+        "commodity_accuracy", "intensity_accuracy", "event_type_accuracy", "certainty_accuracy",
+    ]
+    rows = []
+    for (model, schema), run in frame.groupby(["model_name", "schema_version"], sort=True):
+        labelled = run[verified_mask(run) & ~run["verified_ambiguous"].fillna(False)]
+        if blind_only:
+            labelled = labelled[labelled["verified_blind"].fillna(False)]
+        labelled = labelled[labelled["verified_direction"].notna()]
+        n = len(labelled)
+        if n == 0:
+            continue
+        row = {"model_name": model, "schema_version": schema, "articles": n}
+        hits = int((labelled["direction"] == labelled["verified_direction"]).sum())
+        row["direction_accuracy"] = hits / n
+        row["direction_low"], row["direction_high"] = wilson_interval(hits, n)
+        row["direction_macro_f1"] = macro_f1(labelled["verified_direction"], labelled["direction"])
+        for field in ["commodity", "intensity", "event_type", "certainty"]:
+            hand = labelled[f"verified_{field}"]
+            has = hand.notna()
+            row[f"{field}_accuracy"] = (
+                float((labelled.loc[has, field].astype(str) == hand[has].astype(str)).mean())
+                if has.any() else float("nan")
+            )
+        rows.append(row)
+    return pd.DataFrame(rows, columns=columns)
+
+
+def direction_changes(frame: pd.DataFrame, run_a: tuple[str, str], run_b: tuple[str, str]) -> pd.DataFrame:
+    """How the direction of the same articles changed between two runs."""
+    a = select_run(frame, *run_a)[["article_id", "direction"]]
+    b = select_run(frame, *run_b)[["article_id", "direction"]]
+    both = a.merge(b, on="article_id", suffixes=("_a", "_b"))
+    table = pd.crosstab(both["direction_a"], both["direction_b"])
+    return table.reindex(index=DIRECTIONS, columns=DIRECTIONS, fill_value=0)

@@ -27,5 +27,5 @@ data/processed/
 # Editor settings
 .vscode/
 
-# Copie di sicurezza locali
+# Local backups
 backup_*/

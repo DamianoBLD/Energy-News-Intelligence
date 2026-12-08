@@ -1,5 +1,7 @@
 """Runs streamlit_app.py headless with fake data: the page must render without errors."""
 
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,19 @@ def clear_cache():
     st.cache_data.clear()
     yield
     st.cache_data.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_real_database(monkeypatch):
+    """The Label tab opens database.connection: never let the tests reach a real database."""
+    fake = types.ModuleType("database.connection")
+
+    def unavailable():
+        raise RuntimeError("no database in the tests")
+
+    fake.SessionLocal = unavailable
+    monkeypatch.setitem(sys.modules, "database.connection", fake)
+    return fake
 
 
 def test_page_renders_with_annotations(monkeypatch, annotations):
@@ -109,3 +124,40 @@ def test_chat_answers_with_sources_and_checked_numbers(monkeypatch, annotations)
     # The exchange stays on screen after the next rerun.
     app.run()
     assert any(t.startswith("Tutte le commodity in tutto l'archivio") for t in [m.value for m in app.markdown])
+
+
+def test_label_tab_saves_a_blind_label(monkeypatch, annotations, no_real_database):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from database.models import Article, Base, HumanLabel, Source
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    with factory() as session:
+        source = Source(slug="s", name="OilPrice", feed_url="https://example.com/rss")
+        session.add(Article(source=source, title="Tankers hit mines", url="https://example.com/1"))
+        session.commit()
+    no_real_database.SessionLocal = factory
+    monkeypatch.setattr(
+        data, "load_annotations", lambda *args, **kwargs: data.LoadedData(annotations, "test data")
+    )
+
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    boxes = {box.label: box for box in app.selectbox}
+    boxes["Main commodity"].set_value("CRUDE_OIL")
+    boxes["Event type"].set_value("SUPPLY_DISRUPTION")
+    radios = {radio.label: radio for radio in app.radio}
+    radios["Expected price direction"].set_value("BULLISH")
+    radios["Intensity"].set_value(2)
+    radios["Certainty"].set_value("CLAIM_OR_FORECAST")
+    next(b for b in app.button if b.label == "Save and next").click().run()
+
+    assert not app.exception
+    with factory() as session:
+        label = session.get(HumanLabel, 1)
+        assert (label.commodity, label.direction, label.intensity, label.blind) == (
+            "CRUDE_OIL", "BULLISH", 2, True
+        )

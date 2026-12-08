@@ -6,14 +6,18 @@ from sqlalchemy import select
 
 from database.connection import engine, SessionLocal
 from database.models import Base, Source
+from database.schema import add_missing_columns
 
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "sources.yaml"
 
 
 def init_db():
-    # Create tables if they do not exist
+    # Create tables if they do not exist, then add new optional columns
     Base.metadata.create_all(bind=engine)
+
+    for name in add_missing_columns(engine):
+        print(f"COLUMN ADDED: {name}")
 
     print("DATABASE TABLES CREATED SUCCESSFULLY")
 

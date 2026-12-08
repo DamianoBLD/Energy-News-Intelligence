@@ -15,7 +15,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from dashboard import charts, chat_tab, data, metrics
+from dashboard import charts, chat_tab, data, label_tab, metrics
 from dashboard.labels import certainty_label, commodity_label, direction_label, event_label
 
 
@@ -53,7 +53,7 @@ def percent(value) -> str:
 st.title("Energy News Intelligence")
 st.caption(
     "Energy market news from four public RSS feeds, annotated by a local LLM running on "
-    "Ollama. Every label is model output; the Labelled dataset tab tracks the hand checks."
+    "Ollama. Every label is model output; the Label and Evaluation tabs measure it against hand labels."
 )
 
 try:
@@ -156,8 +156,8 @@ filtered = metrics.apply_filters(
     include_not_relevant=include_not_relevant,
 )
 
-overview_tab, ask_tab, articles_tab, dataset_tab = st.tabs(
-    ["Overview", "Ask", "Articles", "Labelled dataset"]
+overview_tab, ask_tab, articles_tab, label_tab_area, dataset_tab = st.tabs(
+    ["Overview", "Ask", "Articles", "Label", "Evaluation"]
 )
 
 # Overview -----------------------------------------------------------------
@@ -291,6 +291,11 @@ with articles_tab:
                     f"{certainty_label(article['certainty'])}"
                 )
                 st.write(article["reason"])
+                if article["effect"]:
+                    st.caption(
+                        f"Mechanism: {article['effect'].replace('_', ' ').lower()}, "
+                        f"{article['horizon'].replace('_', ' ').lower()}"
+                    )
                 if article["summary_it"]:
                     st.caption(f"Riassunto: {article['summary_it']}")
 
@@ -302,7 +307,12 @@ with articles_tab:
         icon=":material/download:",
     )
 
-# Labelled dataset ---------------------------------------------------------
+# Label --------------------------------------------------------------------
+
+with label_tab_area:
+    label_tab.render(run_frame, on_saved=load.clear)
+
+# Evaluation ---------------------------------------------------------------
 
 with dataset_tab:
     status = metrics.verification_status(run_frame)
@@ -323,11 +333,40 @@ with dataset_tab:
 
     if status["verified"] == 0:
         st.info(
-            "No hand-checked labels yet. Once the verified_* columns are filled in, this tab "
-            "shows how often the model agrees with them.",
+            "No hand labels yet. Label articles in the Label tab: this tab then shows how "
+            "often each model run agrees with them.",
             icon=":material/fact_check:",
         )
     else:
+        comparison = metrics.compare_runs(loaded.frame)
+        if not comparison.empty:
+            st.markdown("**Model runs compared on the same blind labels**")
+            st.caption(
+                "Ambiguous articles left out. The interval is a 95% Wilson interval: with "
+                "few labels it is wide, and two runs whose intervals overlap are not "
+                "clearly different."
+            )
+            view = pd.DataFrame(
+                {
+                    "Run": comparison["model_name"] + " · " + comparison["schema_version"],
+                    "Articles": comparison["articles"],
+                    "Direction accuracy": comparison["direction_accuracy"],
+                    "95% interval": [
+                        f"{low:.0%} to {high:.0%}"
+                        for low, high in zip(comparison["direction_low"], comparison["direction_high"])
+                    ],
+                    "Direction macro-F1": comparison["direction_macro_f1"],
+                    "Commodity": comparison["commodity_accuracy"],
+                    "Intensity": comparison["intensity_accuracy"],
+                    "Event type": comparison["event_type_accuracy"],
+                    "Certainty": comparison["certainty_accuracy"],
+                }
+            )
+            for column in ["Direction accuracy", "Commodity", "Intensity", "Event type", "Certainty"]:
+                view[column] = view[column].map(lambda v: "n/a" if pd.isna(v) else f"{v:.0%}")
+            view["Direction macro-F1"] = view["Direction macro-F1"].map(lambda v: f"{v:.2f}")
+            st.dataframe(view, hide_index=True)
+            st.markdown(f"**Selected run: {model_name} · {schema_version}**")
         agreement_columns = {
             "field": "Field",
             "compared": "Articles",

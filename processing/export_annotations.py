@@ -1,11 +1,10 @@
-"""Export schema v2 annotations to CSV for manual verification in Excel."""
+"""Export annotations, with hand labels where they exist, to CSV for Excel."""
 
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import select
 
-from database.models import Article, ArticleAnnotation, Source
+from database.queries import COLUMNS, annotations_statement
 
 
 EXPORT_DIR = Path(__file__).resolve().parent.parent / "data" / "exports"
@@ -22,49 +21,13 @@ def export_annotations(session_factory=None, export_file=EXPORT_FILE):
     export_file.parent.mkdir(parents=True, exist_ok=True)
 
     with session_factory() as session:
-        statement = (
-            select(
-                Article.id.label("article_id"),
-                Source.name.label("source"),
-                Article.published_at,
-                Article.title,
-                Article.summary,
-                ArticleAnnotation.commodity,
-                ArticleAnnotation.other_commodities,
-                ArticleAnnotation.direction,
-                ArticleAnnotation.intensity,
-                ArticleAnnotation.event_type,
-                ArticleAnnotation.countries,
-                ArticleAnnotation.certainty,
-                ArticleAnnotation.reason,
-                ArticleAnnotation.summary_it,
-                ArticleAnnotation.model_name,
-                ArticleAnnotation.schema_version,
-                ArticleAnnotation.duration_seconds,
-                ArticleAnnotation.classified_at,
-                ArticleAnnotation.verified_commodity,
-                ArticleAnnotation.verified_direction,
-                ArticleAnnotation.verified_intensity,
-                ArticleAnnotation.verified_event_type,
-                ArticleAnnotation.verified_countries,
-                ArticleAnnotation.verified_certainty,
-                ArticleAnnotation.verified_ambiguous,
-                ArticleAnnotation.verified_blind,
-                ArticleAnnotation.verification_note,
-                ArticleAnnotation.verified_at,
-            )
-            .join(ArticleAnnotation, Article.id == ArticleAnnotation.article_id)
-            .join(Source, Article.source_id == Source.id)
-            .order_by(Article.id)
-        )
-
-        results = session.execute(statement).mappings().all()
+        results = [dict(row) for row in session.execute(annotations_statement()).mappings()]
 
     if not results:
         print("No annotations found.")
         return 0
 
-    dataframe = pd.DataFrame(results)
+    dataframe = pd.DataFrame(results, columns=COLUMNS)
 
     dataframe.to_csv(
         export_file,

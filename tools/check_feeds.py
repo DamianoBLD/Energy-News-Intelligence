@@ -1,3 +1,9 @@
+"""Check that every feed in config/sources.yaml answers and parses.
+
+Useful before activating a new source:
+
+    python tools/check_feeds.py
+"""
 
 from pathlib import Path
 
@@ -6,7 +12,7 @@ import httpx
 import yaml
 
 
-CONFIG_PATH = Path("config/sources.yaml")
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "sources.yaml"
 
 HEADERS = {
     "User-Agent": "CommodityMarketIntelligence/0.1 (RSS reader)"

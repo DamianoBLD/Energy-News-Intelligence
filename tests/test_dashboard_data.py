@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from dashboard import data
-from database.models import Article, ArticleAnnotation, Base, Source
+from database.models import Article, ArticleAnnotation, Base, HumanLabel, Source
 from processing.export_annotations import export_annotations
 
 
@@ -43,8 +43,17 @@ def session_factory():
                 reason="Less oil can leave the Gulf.",
                 summary_it="Tre petroliere colpite da mine.",
                 duration_seconds=31.5,
-                verified_direction="BULLISH",
-                verified_blind=True,
+            )
+        )
+        session.add(
+            HumanLabel(
+                article=article,
+                commodity="CRUDE_OIL",
+                direction="BULLISH",
+                intensity=2,
+                event_type="SUPPLY_DISRUPTION",
+                certainty="CLAIM_OR_FORECAST",
+                blind=True,
             )
         )
         session.commit()
@@ -59,8 +68,10 @@ def test_database_rows_have_the_dashboard_columns(session_factory):
     assert row["url"] == "https://example.com/hormuz"
     assert row["intensity"] == 2
     assert row["published_at"] == pd.Timestamp("2026-12-04 15:00", tz="UTC")
+    assert row["verified_direction"] == "BULLISH"
     assert bool(row["verified_blind"]) is True
-    assert pd.isna(row["verified_ambiguous"])
+    assert bool(row["verified_ambiguous"]) is False
+    assert pd.isna(row["verified_countries"])
 
 
 def test_csv_export_loads_like_the_database(session_factory, tmp_path):
@@ -71,8 +82,7 @@ def test_csv_export_loads_like_the_database(session_factory, tmp_path):
     from_csv = data.load_from_csv(csv_path)
 
     assert list(from_csv.columns) == data.COLUMNS
-    # The export has no URL column; everything else matches.
-    columns = [c for c in data.COLUMNS if c not in {"url", "classified_at"}]
+    columns = [c for c in data.COLUMNS if c not in {"classified_at", "verified_at"}]
     pd.testing.assert_frame_equal(
         from_csv[columns].reset_index(drop=True),
         from_db[columns].reset_index(drop=True),

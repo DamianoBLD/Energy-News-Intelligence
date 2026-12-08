@@ -1,4 +1,4 @@
-"""Annotate articles that have no schema v2 annotation for the current model yet."""
+"""Annotate the articles that have no annotation yet for the current model and schema version."""
 
 import argparse
 
@@ -96,7 +96,9 @@ def annotate_articles(limit=None, session_factory=None, client=None):
                         countries=",".join(annotation.countries) or None,
                         certainty=annotation.certainty,
                         reason=annotation.reason,
-                        summary_it=annotation.summary_it,
+                        summary_it="",
+                        effect=annotation.effect,
+                        horizon=annotation.horizon,
                         duration_seconds=round(seconds, 2),
                     )
                 )
@@ -104,9 +106,10 @@ def annotate_articles(limit=None, session_factory=None, client=None):
                 saved_count += 1
 
                 print(
-                    f"RESULT: {annotation.commodity} | {annotation.direction} "
-                    f"{annotation.intensity} | {annotation.event_type} | "
-                    f"{','.join(annotation.countries) or '-'} | {annotation.certainty}"
+                    f"RESULT: {annotation.commodity} | {annotation.effect}, "
+                    f"{annotation.horizon} -> {annotation.direction} {annotation.intensity} | "
+                    f"{annotation.event_type} | {','.join(annotation.countries) or '-'} | "
+                    f"{annotation.certainty}"
                 )
                 print(f"TIME: {seconds:.1f} seconds")
 
@@ -123,7 +126,7 @@ def annotate_articles(limit=None, session_factory=None, client=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Annotate articles (schema v2) using local Ollama inference."
+        description="Annotate articles with the local Ollama model (current schema version)."
     )
 
     parser.add_argument(

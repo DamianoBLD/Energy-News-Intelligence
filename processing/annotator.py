@@ -1,12 +1,18 @@
-"""Schema v2 annotation of energy news with a local Ollama model.
+"""Schema v3 annotation of energy news with a local Ollama model.
 
-One call per article returns: main commodity (plus any others affected),
-expected price direction, intensity, event type, countries, certainty, a
-short reason and a one-sentence summary in Italian.
+What changed from v2, and why: in v2 the model chose the price direction
+before writing its reason, and often contradicted itself ("attacks reduce
+oil flows" labelled bearish). In v3 the model first explains what the news
+does to supply or demand, then names that effect and its time horizon; the
+direction and the intensity are derived from them by the code below.
 
-The definitions match docs/labelling_guidelines.md: the model and the
-person verifying by hand must judge with the same rules, otherwise the
-comparison measures nothing.
+One call per article returns: main commodity (plus others explicitly
+affected), reason, supply/demand effect, horizon, strength, event type,
+certainty and countries.
+
+The definitions match docs/labelling_guidelines.md: the model and the person
+labelling by hand must judge with the same rules, otherwise the comparison
+measures nothing.
 """
 
 import os
@@ -21,7 +27,7 @@ load_dotenv()
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 MODEL_NAME = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
-SCHEMA_VERSION = "v2"
+SCHEMA_VERSION = "v3"
 
 MAX_SUMMARY_CHARS = 2000
 MAX_TEXT_CHARS = 400
@@ -50,66 +56,99 @@ EventType = Literal[
     "OTHER",
 ]
 Certainty = Literal["FACT", "CLAIM_OR_FORECAST"]
+Effect = Literal[
+    "LESS_SUPPLY",
+    "MORE_SUPPLY",
+    "MORE_DEMAND",
+    "LESS_DEMAND",
+    "PRICE_ROSE",
+    "PRICE_FELL",
+    "MIXED",
+    "NONE",
+]
+Horizon = Literal["SHORT_TERM", "LONG_TERM"]
+Strength = Literal["MODERATE", "STRONG"]
+
+# The rule that turns a mechanism into a price direction.
+BULLISH_EFFECTS = {"LESS_SUPPLY", "MORE_DEMAND", "PRICE_ROSE"}
+BEARISH_EFFECTS = {"MORE_SUPPLY", "LESS_DEMAND", "PRICE_FELL"}
+# No traded price of their own: their direction is always neutral.
+NO_PRICE_COMMODITIES = {"RENEWABLES", "NOT_RELEVANT"}
+# Alpha-2 codes a small model tends to misuse for regions ("AS" for Asia is American Samoa).
+MISUSED_CODES = {"AS", "AF", "EA"}
+
+
+def derive_direction(commodity: str, effect: str, horizon: str) -> str:
+    if commodity in NO_PRICE_COMMODITIES or horizon == "LONG_TERM":
+        return "NEUTRAL"
+    if effect in BULLISH_EFFECTS:
+        return "BULLISH"
+    if effect in BEARISH_EFFECTS:
+        return "BEARISH"
+    return "NEUTRAL"
 
 
 class Annotation(BaseModel):
+    """Field order matters: the model writes them in this order, so it
+    reasons about the mechanism before it names it."""
+
     commodity: Commodity
-    other_commodities: List[Commodity] = Field(default_factory=list)
-    direction: Direction
-    intensity: int = Field(ge=0, le=2)
-    event_type: EventType
-    countries: List[str] = Field(default_factory=list)
-    certainty: Certainty
     reason: str
-    summary_it: str
+    effect: Effect
+    horizon: Horizon
+    strength: Strength
+    event_type: EventType
+    certainty: Certainty
+    other_commodities: List[Commodity] = Field(default_factory=list)
+    countries: List[str] = Field(default_factory=list)
 
     @field_validator("countries")
     @classmethod
     def clean_countries(cls, value):
-        """Keep valid-looking ISO alpha-2 codes, uppercase, without duplicates."""
-
+        """Valid-looking ISO alpha-2 codes, uppercase, without duplicates or regions."""
         codes = []
-
         for code in value:
             code = code.strip().upper()
-
-            if len(code) == 2 and code.isalpha() and code not in codes:
+            if (
+                len(code) == 2
+                and code.isalpha()
+                and code not in MISUSED_CODES
+                and code not in codes
+            ):
                 codes.append(code)
-
         return codes[:5]
 
-    @field_validator("reason", "summary_it")
+    @field_validator("reason")
     @classmethod
     def shorten_text(cls, value):
-        value = " ".join(value.split())
-
-        return value[:MAX_TEXT_CHARS]
+        return " ".join(value.split())[:MAX_TEXT_CHARS]
 
     @model_validator(mode="after")
     def apply_guideline_rules(self):
-        """Consistency rules from the labelling guidelines."""
-
         self.other_commodities = [
             commodity
             for commodity in dict.fromkeys(self.other_commodities)
             if commodity not in (self.commodity, "NOT_RELEVANT")
-        ]
-
+        ][:2]
         if self.commodity == "NOT_RELEVANT":
-            self.direction = "NEUTRAL"
             self.other_commodities = []
-
-        if self.direction == "NEUTRAL":
-            self.intensity = 0
-        elif self.intensity == 0:
-            self.intensity = 1
-
+            self.effect = "NONE"
         return self
 
+    @property
+    def direction(self) -> str:
+        return derive_direction(self.commodity, self.effect, self.horizon)
 
-PROMPT = """You are an analyst of energy commodity markets. Annotate the news article below.
+    @property
+    def intensity(self) -> int:
+        if self.direction == "NEUTRAL":
+            return 0
+        return 2 if self.strength == "STRONG" else 1
 
-Fields:
+
+PROMPT = """You are an analyst of energy commodity markets. Read the news article and fill in the
+fields in this order.
+
 - commodity: the commodity whose market is most directly affected.
   CRUDE_OIL: crude production, OPEC+, crude prices, trade, inventories, tankers carrying crude.
   REFINED_PRODUCTS: gasoline, diesel, jet fuel, fuel oil, refineries and refining margins.
@@ -122,24 +161,36 @@ Fields:
   NOT_RELEVANT: not about an energy commodity market (events, institutional visits, housing,
   generic policy statements, statistics methodology, battery manufacturing, lithium and other
   critical minerals). Batteries used for grid storage are ELECTRICITY.
-- other_commodities: other commodities whose markets are also affected. Can be empty.
-- direction: expected effect on the price of the main commodity in the next days or weeks,
-  as a market participant would read the news on the day it is published.
-  BULLISH: the price is likely to rise (less supply or more demand).
-  BEARISH: the price is likely to fall (more supply or less demand).
-  NEUTRAL: no clear short-term effect, only long-term effects, or opposite forces that balance out.
-  Judge the market effect, not the tone: a refinery fire is bad news but bullish for refined products.
-- intensity: 0 none, 1 moderate or local, 2 strong or global. NEUTRAL always has intensity 0.
+- reason: one or two sentences on what the news does to the supply of the main commodity or
+  to the demand for it, and when. Think like a trader: attacks on tankers mean less oil can be
+  shipped; gas storage above normal means more gas is available; a pipeline due in 2030
+  changes nothing this year.
+- effect: the effect described in the reason.
+  LESS_SUPPLY: less of the commodity available (outages, attacks, sanctions, output cuts,
+  storage falling fast, delays to output that was due soon).
+  MORE_SUPPLY: more available (higher output or exports, storage above normal, new capacity
+  coming online, sanctions lifted).
+  MORE_DEMAND: more consumption (cold weather, growth, higher imports by a large buyer).
+  LESS_DEMAND: less consumption (mild weather, recession fears, switching to other fuels).
+  PRICE_ROSE or PRICE_FELL: the article mainly reports that prices went up or down.
+  MIXED: forces in both directions of similar weight.
+  NONE: no effect on supply or demand (statements, events, methodology, research).
+- horizon: SHORT_TERM if the change happens or is expected within the next 12 months,
+  LONG_TERM if it is further away (new projects, plans for 2030, long-term targets).
+- strength: STRONG only if the news can move the benchmark price on the day it comes out
+  (attacks on major routes, OPEC+ decisions, outages at large facilities, major sanctions);
+  otherwise MODERATE.
 - event_type: SUPPLY_DISRUPTION (outages, attacks, accidents, strikes),
   PRODUCTION_POLICY (OPEC+ or company output decisions), GEOPOLITICS (conflicts, sanctions,
-  diplomacy), DATA_RELEASE (statistics, inventories, reports), PRICE_MOVE (market report on
-  price changes), REGULATION (laws, rules, government policy), INVESTMENT (projects, loans,
-  deals), WEATHER, OTHER.
-- countries: ISO 3166-1 alpha-2 codes of the countries directly involved. Can be empty.
-- certainty: FACT if it already happened or was officially decided; CLAIM_OR_FORECAST for
-  claims, unconfirmed reports, forecasts and opinions.
-- reason: one short sentence explaining the direction.
-- summary_it: a one-sentence summary of the article, written in Italian.
+  diplomacy), DATA_RELEASE (statistics, inventories, reports, forecasts by agencies or banks),
+  PRICE_MOVE (market report on price changes), REGULATION (laws, rules, government policy),
+  INVESTMENT (projects, loans, deals), WEATHER (actual weather events and temperatures), OTHER.
+- certainty: FACT if it already happened or was officially decided, including published
+  statistics; CLAIM_OR_FORECAST for claims, unconfirmed reports, forecasts and opinions.
+- other_commodities: at most two other commodities whose markets the article explicitly says
+  are affected. Usually empty.
+- countries: ISO 3166-1 alpha-2 codes of the countries directly involved, at most five. Use EU
+  for the European Union as a whole. Never use codes for regions such as Asia. Can be empty.
 
 Article title:
 {title}
@@ -212,4 +263,5 @@ if __name__ == "__main__":
     )
 
     print(test_annotation.model_dump_json(indent=4))
+    print(f"DIRECTION: {test_annotation.direction} | INTENSITY: {test_annotation.intensity}")
     print(f"TIME: {seconds:.1f} seconds")

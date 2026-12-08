@@ -1,13 +1,9 @@
-
 feedparser
 httpx
-beautifulsoup4
-sqlalchemy
+pandas>=2.0
 psycopg[binary]
-pydantic
-pydantic-settings
-apscheduler
-pandas
+pydantic>=2.0
 python-dotenv
 pyyaml
-streamlit>=1.68
+sqlalchemy>=2.0
+streamlit>=1.65

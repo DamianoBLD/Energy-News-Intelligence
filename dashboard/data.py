@@ -14,44 +14,13 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import select
 
-from database.models import Article, ArticleAnnotation, Source
+from database.queries import COLUMNS, annotations_statement
 
 
 CSV_EXPORT = (
     Path(__file__).resolve().parent.parent / "data" / "exports" / "article_annotations.csv"
 )
-
-ARTICLE_COLUMNS = ["article_id", "source", "published_at", "title", "url", "summary"]
-
-ANNOTATION_COLUMNS = [
-    "commodity",
-    "other_commodities",
-    "direction",
-    "intensity",
-    "event_type",
-    "countries",
-    "certainty",
-    "reason",
-    "summary_it",
-    "model_name",
-    "schema_version",
-    "duration_seconds",
-    "classified_at",
-    "verified_commodity",
-    "verified_direction",
-    "verified_intensity",
-    "verified_event_type",
-    "verified_countries",
-    "verified_certainty",
-    "verified_ambiguous",
-    "verified_blind",
-    "verification_note",
-    "verified_at",
-]
-
-COLUMNS = ARTICLE_COLUMNS + ANNOTATION_COLUMNS
 
 _DATETIME_COLUMNS = ["published_at", "classified_at", "verified_at"]
 _INTEGER_COLUMNS = ["intensity", "verified_intensity"]
@@ -70,6 +39,8 @@ _TEXT_COLUMNS = [
     "certainty",
     "reason",
     "summary_it",
+    "effect",
+    "horizon",
     "model_name",
     "schema_version",
 ]
@@ -101,20 +72,7 @@ def load_from_database(session_factory=None) -> pd.DataFrame:
 
         session_factory = SessionLocal
 
-    statement = (
-        select(
-            Article.id.label("article_id"),
-            Source.name.label("source"),
-            Article.published_at,
-            Article.title,
-            Article.url,
-            Article.summary,
-            *(getattr(ArticleAnnotation, name) for name in ANNOTATION_COLUMNS),
-        )
-        .join(ArticleAnnotation, Article.id == ArticleAnnotation.article_id)
-        .join(Source, Article.source_id == Source.id)
-        .order_by(Article.id)
-    )
+    statement = annotations_statement()
 
     with session_factory() as session:
         rows = [dict(row) for row in session.execute(statement).mappings()]

@@ -37,7 +37,7 @@ def run_pipeline():
     try:
         run_stage("DATABASE INITIALIZATION", init_db)
         run_stage("RSS INGESTION", collect_news)
-        run_stage("ARTICLE ANNOTATION (SCHEMA V2)", annotate_articles)
+        run_stage("ARTICLE ANNOTATION", annotate_articles)
         run_stage("CSV EXPORT", export_annotations)
 
     except KeyboardInterrupt:

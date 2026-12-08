@@ -24,14 +24,14 @@ def fake_ollama(broken_titles=()):
         bullish = "Mines" in prompt
         content = {
             "commodity": "CRUDE_OIL" if bullish else "NOT_RELEVANT",
-            "other_commodities": [],
-            "direction": "BULLISH" if bullish else "NEUTRAL",
-            "intensity": 2 if bullish else 0,
-            "event_type": "SUPPLY_DISRUPTION" if bullish else "OTHER",
-            "countries": ["IR"] if bullish else [],
-            "certainty": "CLAIM_OR_FORECAST" if bullish else "FACT",
             "reason": "Test reason.",
-            "summary_it": "Riassunto di prova.",
+            "effect": "LESS_SUPPLY" if bullish else "NONE",
+            "horizon": "SHORT_TERM",
+            "strength": "STRONG",
+            "event_type": "SUPPLY_DISRUPTION" if bullish else "OTHER",
+            "certainty": "CLAIM_OR_FORECAST" if bullish else "FACT",
+            "other_commodities": [],
+            "countries": ["IR"] if bullish else [],
         }
         return httpx.Response(200, json={"message": {"content": json.dumps(content)}})
 
@@ -67,10 +67,11 @@ def test_annotates_once_and_resumes(session_factory, tmp_path):
 
     with session_factory() as session:
         rows = session.scalars(select(ArticleAnnotation).order_by(ArticleAnnotation.article_id)).all()
-        assert [(r.commodity, r.direction, r.intensity, r.countries) for r in rows] == [
-            ("CRUDE_OIL", "BULLISH", 2, "IR"),
-            ("NOT_RELEVANT", "NEUTRAL", 0, None),
+        assert [(r.commodity, r.effect, r.direction, r.intensity, r.countries) for r in rows] == [
+            ("CRUDE_OIL", "LESS_SUPPLY", "BULLISH", 2, "IR"),
+            ("NOT_RELEVANT", "NONE", "NEUTRAL", 0, None),
         ]
+        assert {r.schema_version for r in rows} == {"v3"} and {r.summary_it for r in rows} == {""}
 
     # A rerun only retries the article that failed
     second = annotate_articles(session_factory=session_factory, client=fake_ollama())
@@ -79,7 +80,7 @@ def test_annotates_once_and_resumes(session_factory, tmp_path):
     exported = export_annotations(session_factory=session_factory, export_file=tmp_path / "a.csv")
     assert exported == 3
     header = (tmp_path / "a.csv").read_text(encoding="utf-8-sig").splitlines()[0]
-    assert "verified_direction" in header and "summary_it" in header
+    assert "verified_direction" in header and "effect" in header and "horizon" in header
 
 
 def test_stops_when_ollama_is_down(session_factory):
