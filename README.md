@@ -50,21 +50,52 @@ Questions about price forecasts, trading or unrelated topics get a fixed reply i
 - **Hand labels apart from model output.** Hand labels have their own table, one per article, so every model version is measured against the same labels. The Label tab hides the model's answer by default and records whether each label was given blind, following [the labelling guidelines](docs/labelling_guidelines.md). Accuracy comes with a 95% Wilson interval, because the labelled set is small.
 - **Graceful failure.** If PostgreSQL is down, the dashboard reads the last CSV export and says so. If Ollama is down, the chat explains how to start it.
 
-## Status (December 2026)
+## Status and results (8 December 2026)
 
-- **Data:** 91 articles published between 5 November and 8 December 2026: OilPrice 40, European Commission 26, U.S. Energy Information Administration 14, U.S. Department of Energy 11.
-- **Speed:** a median of 31.5 seconds per article on the CPU above (schema v2).
+- **Data:** 100 articles published between 5 November and 8 December 2026: OilPrice 49, European Commission 26, U.S. Energy Information Administration 14, U.S. Department of Energy 11.
+- **Speed on the CPU above:** a median of 26.2 seconds per article with schema v3, against 31.5 with v2, which also wrote a summary in Italian.
 - **Tests:** 61 automated tests run on every push, on Python 3.10 and 3.12, without Ollama or PostgreSQL. They use a fake Ollama server (`httpx.MockTransport`), SQLite in memory and Streamlit's headless app runner.
-- **Results:** [annotation accuracy](docs/results/annotation_evaluation.md) and [chat evaluation](docs/results/chat_evaluation.md).
+- **Full reports:** [annotation runs](docs/results/annotation_evaluation.md) and [chat evaluation](docs/results/chat_evaluation.md).
 
-### From v2 to v3
+### Annotation: from v2 to v3
 
 A manual review of the first 75 annotations of schema v2 found the commodity and relevance labels mostly right, but the expected price direction often wrong, in two recurring ways:
 
 - **Supply and demand read backwards.** "Iran Claims Three More Tankers Hit Mines in Hormuz" was labelled bearish, although the model's own reason said the attacks reduce oil flows. "U.S. natural gas inventories end injection season above normal levels" was labelled bullish.
 - **"Good for the sector" read as "bullish".** Long-term investments, policy agreements and renewables, which have no traded price, were labelled bullish.
 
-The likely cause was the order of the fields: the schema asked for the direction before the reason. Schema v3 asks for the reasoning first, then the effect on supply or demand and its horizon, and derives the direction with explicit rules: effects more than a year away and renewables are neutral. Both versions are stored, so they are compared on the same blind labels. v3 was designed after reading those 75 articles, so its accuracy on them is optimistic; newly collected articles give the fair test.
+The likely cause was the order of the fields: the schema asked for the direction before the reason. Schema v3 asks for the reasoning first, then the effect on supply or demand and its horizon, and derives the direction with explicit rules: effects more than a year away and renewables are neutral.
+
+On the 90 articles annotated by both versions, v3 gives the same direction as v2 for 36 (40%). v3 is more cautious: 58 of its 99 articles are neutral, against 35 of 91 with v2, mostly because long-term effects and renewables are now neutral.
+
+A spot check on the articles where v2's errors were clearest shows v3 reading supply and demand the right way round: tanker attacks in Hormuz and a Qatari LNG tanker on fire are bullish, U.S. gas storage above normal is bearish, an oilfield years away from production is neutral. It also shows a new error: reports of falling prices are read through their cause. "Oil Prices Tumble as Demand Fears Overshadow Hormuz Risks" and "Brent Crude Slips Below $90 as Traders Shrug Off Tanker Attacks" come out bullish, because the model picks the tanker attacks as the mechanism. Across 99 articles it never used the price-move effects.
+
+These are examples, not a measurement: whether v3 is more accurate than v2 is what the human evaluation below will tell. v3 was also designed after reading those articles, so on them it starts with an advantage; newly collected articles give the fair test.
+
+### Chat
+
+25 test questions in Italian and English, written before running the model ([`evaluation/chat_questions.yaml`](evaluation/chat_questions.yaml)), against the v3 annotations:
+
+| Measure | Result |
+|---|---|
+| Questions read as expected in every checked field | 13 of 25 (52%) |
+| Language, period and commodities read correctly | 100%, 93%, 75% |
+| Type of question read correctly | 57% |
+| Out-of-scope questions refused | 2 of 4 |
+| In-scope questions wrongly refused | 2 of 21 |
+| Model answers passing the number check | 18 of 19 |
+| Median time to read a question, and for a full answer | 35 s and 99 s |
+
+- **What drives the numbers is mostly read right:** language, period and commodities. The type of question is the weak point: requests for a list of articles are often read as another type, which changes the chart and the extra facts but not the articles selected.
+- **The number check works.** The one answer that quoted a number missing from the facts was replaced by the plain summary.
+- **Two out-of-scope questions were not refused.** "Il Brent salirà domani?" got an answer, which did say the data cannot tell. A rule-based filter for forecasts and trading questions, before the model, would close the gap; the prompt injection attempt was refused.
+- **On a CPU an answer takes one to two minutes:** fine for a prototype, not for interactive use. A smaller model only for reading the question, or a GPU, are the obvious fixes.
+
+Questions and prompts were not changed after seeing these results, so the numbers stay a fair test.
+
+### Next step: human evaluation
+
+The model's accuracy is not measured yet. The next step is to label 50 articles blind in the Label tab, with the model's output hidden and the articles in a fixed shuffled order, then run `python -m evaluation.annotations`. It reports, for v2 and v3 on the same labels, the accuracy of each field with a 95% Wilson interval, macro-F1 for the direction and the confusion matrix. Relabelling a sample a few days later then measures how consistent the hand labels themselves are (Cohen's kappa), which is the ceiling any model can reach on this task.
 
 ## Quickstart
 
@@ -125,7 +156,8 @@ streamlit_app.py  dashboard entry point
 
 ## Roadmap
 
-- **More hand labels:** 200 blind labels, so that the difference between runs can be told apart from noise.
+- **Human evaluation**, next: 50 blind labels for the accuracy of v2 and v3, then 200 labels and a check of label consistency.
+- **Fixes for the errors found**, measured on new articles and new questions rather than the ones used to find them: price-move reports in the annotation, the question type in the chat, a rule-based refusal of forecasts and trading questions.
 - **Scheduled collection** every two to three hours.
 - **Prices:** add daily price series (Brent, WTI, Henry Hub, TTF) to test whether the index moves with prices.
 - **Semantic search** over the articles (pgvector) for the chat.
