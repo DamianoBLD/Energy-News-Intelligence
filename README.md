@@ -1,6 +1,6 @@
 # Energy News Intelligence
 
-[![tests](https://github.com/DamianoBLD/Commodity/actions/workflows/tests.yml/badge.svg)](https://github.com/DamianoBLD/Commodity/actions/workflows/tests.yml)
+[![tests](https://github.com/DamianoBLD/Energy-News-Intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/DamianoBLD/Energy-News-Intelligence/actions/workflows/tests.yml)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
@@ -102,8 +102,8 @@ The model's accuracy is not measured yet. The next step is to label 50 articles 
 You need Python 3.10 or newer, Docker Desktop and [Ollama](https://ollama.com).
 
 ```bash
-git clone https://github.com/DamianoBLD/Commodity.git
-cd Commodity
+git clone https://github.com/DamianoBLD/Energy-News-Intelligence.git
+cd Energy-News-Intelligence
 python -m venv .venv
 .venv\Scripts\activate             # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
